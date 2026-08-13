@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Inter', sans-serif;
+  
+  --color-dark-bg: #0B0C10;
+  --color-dark-card: #15161A;
+  --color-dark-border: #2A2B32;
+  
+  --color-accent-red: #E63946;
+  --color-accent-orange: #F4A261;
+  --color-accent-green: #2A9D8F;
+  --color-accent-blue: #457B9D;
+  
+  --color-text-main: #F8F9FA;
+  --color-text-muted: #ADB5BD;
+}
+
+@layer base {
+  body {
+    @apply bg-dark-bg text-text-main font-sans antialiased overflow-hidden h-screen;
+  }
+}
+
+/* Custom scrollbar for areas that need it */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-dark-bg;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-dark-border rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-gray-600;
+}
+
+@keyframes border-glow-move {
+  0% { box-shadow: 0 0 5px rgba(230, 57, 70, 0.2); border-color: rgba(230, 57, 70, 0.3); }
+  50% { box-shadow: 0 0 15px rgba(230, 57, 70, 0.6); border-color: rgba(230, 57, 70, 1); }
+  100% { box-shadow: 0 0 5px rgba(230, 57, 70, 0.2); border-color: rgba(230, 57, 70, 0.3); }
+}
+
+.animated-red-border {
+  border: 1px solid rgba(230, 57, 70, 0.3);
+  animation: border-glow-move 4s infinite ease-in-out;
+  position: relative;
+  overflow: hidden;
+}
