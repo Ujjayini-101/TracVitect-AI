@@ -942,6 +942,7 @@ LIVE TRACK CONDITIONS
 This can reduce dependence on manually communicating every track condition from management to the driver.
 
 ---
+
 # 21. Long-Term Vision
 
 TracVitect is designed to evolve through three stages — from **pre-race video analysis**, to **spatial image intelligence**, and ultimately to **real-time driver assistance**.
@@ -949,15 +950,9 @@ TracVitect is designed to evolve through three stages — from **pre-race video 
 ```mermaid
 flowchart LR
 
-    %% =========================
-    %% NOW
-    %% =========================
-
     subgraph NOW["NOW"]
         direction TB
-
         NOW_TITLE["Video-Based Track Analysis"]
-
         NOW1["Crack / Pothole Detection"]
         NOW2["Wet / Damp Segmentation"]
         NOW3["Risk Intelligence"]
@@ -969,16 +964,9 @@ flowchart LR
         NOW3 --> NOW4
     end
 
-
-    %% =========================
-    %% NEXT
-    %% =========================
-
     subgraph NEXT["NEXT"]
         direction TB
-
         NEXT_TITLE["Image-Based Track Analysis"]
-
         NEXT1["Spatial Analysis"]
         NEXT2["Heatmaps"]
         NEXT3["Condition Overlays"]
@@ -994,16 +982,9 @@ flowchart LR
         NEXT5 --> NEXT6
     end
 
-
-    %% =========================
-    %% FUTURE
-    %% =========================
-
     subgraph FUTURE["FUTURE"]
         direction TB
-
         FUTURE_TITLE["Real-Time Driver Intelligence"]
-
         FUTURE1["Driver Dashcam Integration"]
         FUTURE2["Continuous AI Detection"]
         FUTURE3["Shared Driver + Management Intelligence"]
@@ -1013,14 +994,8 @@ flowchart LR
         FUTURE2 --> FUTURE3
     end
 
-
     NOW --> NEXT
     NEXT --> FUTURE
-
-
-    %% =========================
-    %% STYLING
-    %% =========================
 
     classDef nowTitle fill:#111111,stroke:#eeeeee,color:#ffffff,stroke-width:2px;
     classDef nowNode fill:#222222,stroke:#eeeeee,color:#ffffff;
@@ -1039,6 +1014,11 @@ flowchart LR
 
     class FUTURE_TITLE futureTitle;
     class FUTURE1,FUTURE2,FUTURE3 futureNode;
+```
+
+> **From analyzing the track before the race to continuously understanding the track during the race.**
+
+---
 
 
 # 22. What Makes TracVitect Different?
