@@ -1189,25 +1189,8 @@ The frontend will then connect to the configured backend API.
 
 ---
 
-# 26. Security Notes
 
-Do not commit private credentials to the repository.
-
-The following should remain private:
-
-```text
-backend/.env
-API keys
-Cloudinary credentials
-Private service credentials
-Firebase credentials
-```
-
-Use `.gitignore` to prevent sensitive files and generated artifacts from being committed.
-
----
-
-# 27. Planned Platform Layer
+# 26. Planned Platform Layer
 
 The next platform phase is planned to introduce:
 
@@ -1223,7 +1206,7 @@ These are **planned platform capabilities**, while the current project focuses p
 
 ---
 
-# 28. Project Goal
+# 27. Project Goal
 
 TracVitect AI aims to make pre-race track inspection:
 
@@ -1241,7 +1224,12 @@ The objective is simple:
 
 ---
 
-# 29. Team
+# 28. Team
+
+  Members :<br>
+  Nisha Mallick- [LinkedIn](https://www.linkedin.com/in/nisha-mallick50/), [GitHub](https://github.com/Nisha-Mallick)<br>
+  Ujjayini Banerjee- [LinkedIn](https://www.linkedin.com/in/ujjayini-banerjee-551ab62a0), [GitHub](https://github.com/Ujjayini-101)
+
 
 ## TracVitect AI
 
@@ -1256,7 +1244,7 @@ Built with a focus on:
 
 ---
 
-# 30. Final Vision
+# 29. Final Vision
 
 <p align="center">
 
@@ -1278,7 +1266,7 @@ Built with a focus on:
 
 ---
 
-## Repository Links
+## 30. Repository Links
 
 | Resource | Link |
 |---|---|
