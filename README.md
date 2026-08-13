@@ -837,9 +837,8 @@ backend/uploads/
 </video>
 
 
-If GitHub does not render the video directly due to repository/file-size limitations, provide the hosted demo link here:
-
-**Demo:** `https://drive.google.com/file/d/1bwSy3yLk_TSq5XzD_-s_cJMRZzw2WRR7/view?usp=sharing`
+GitHub does not render the video directly due to repository/file-size limitations, provided the hosted demo link here:
+**Demo:** [view demo video](https://drive.google.com/file/d/1bwSy3yLk_TSq5XzD_-s_cJMRZzw2WRR7/view?usp=sharing)
 
 ---
 
@@ -943,31 +942,104 @@ LIVE TRACK CONDITIONS
 This can reduce dependence on manually communicating every track condition from management to the driver.
 
 ---
-
 # 21. Long-Term Vision
 
-timeline
-    title TracVitect Evolution
+TracVitect is designed to evolve through three stages — from **pre-race video analysis**, to **spatial image intelligence**, and ultimately to **real-time driver assistance**.
 
-    Now : Video-Based Track Analysis
-         : Crack / Pothole Detection
-         : Wet/Damp Segmentation
-         : Risk Intelligence
-         : Recommendations & Reports
+```mermaid
+flowchart LR
 
-    Next : Image-Based Track Analysis
-          : Spatial Analysis
-          : Heatmaps
-          : Condition Overlays
-          : Firebase Authentication
-          : Firebase Firestore
-          : Persistent Session History
+    %% =========================
+    %% NOW
+    %% =========================
 
-    Future : Real-Time Driver Intelligence
-           : Driver Dashcam Integration
-           : Continuous AI Detection
-           : Shared Driver + Management Intelligence
----
+    subgraph NOW["NOW"]
+        direction TB
+
+        NOW_TITLE["Video-Based Track Analysis"]
+
+        NOW1["Crack / Pothole Detection"]
+        NOW2["Wet / Damp Segmentation"]
+        NOW3["Risk Intelligence"]
+        NOW4["Recommendations & Reports"]
+
+        NOW_TITLE --> NOW1
+        NOW1 --> NOW2
+        NOW2 --> NOW3
+        NOW3 --> NOW4
+    end
+
+
+    %% =========================
+    %% NEXT
+    %% =========================
+
+    subgraph NEXT["NEXT"]
+        direction TB
+
+        NEXT_TITLE["Image-Based Track Analysis"]
+
+        NEXT1["Spatial Analysis"]
+        NEXT2["Heatmaps"]
+        NEXT3["Condition Overlays"]
+        NEXT4["Firebase Authentication"]
+        NEXT5["Firebase Firestore"]
+        NEXT6["Persistent Session History"]
+
+        NEXT_TITLE --> NEXT1
+        NEXT1 --> NEXT2
+        NEXT2 --> NEXT3
+        NEXT3 --> NEXT4
+        NEXT4 --> NEXT5
+        NEXT5 --> NEXT6
+    end
+
+
+    %% =========================
+    %% FUTURE
+    %% =========================
+
+    subgraph FUTURE["FUTURE"]
+        direction TB
+
+        FUTURE_TITLE["Real-Time Driver Intelligence"]
+
+        FUTURE1["Driver Dashcam Integration"]
+        FUTURE2["Continuous AI Detection"]
+        FUTURE3["Shared Driver + Management Intelligence"]
+
+        FUTURE_TITLE --> FUTURE1
+        FUTURE1 --> FUTURE2
+        FUTURE2 --> FUTURE3
+    end
+
+
+    NOW --> NEXT
+    NEXT --> FUTURE
+
+
+    %% =========================
+    %% STYLING
+    %% =========================
+
+    classDef nowTitle fill:#111111,stroke:#eeeeee,color:#ffffff,stroke-width:2px;
+    classDef nowNode fill:#222222,stroke:#eeeeee,color:#ffffff;
+
+    classDef nextTitle fill:#160000,stroke:#eeeeee,color:#ffffff,stroke-width:2px;
+    classDef nextNode fill:#250000,stroke:#eeeeee,color:#ffffff;
+
+    classDef futureTitle fill:#5b0b45,stroke:#ff2b6d,color:#ffffff,stroke-width:2px;
+    classDef futureNode fill:#6d0d50,stroke:#ff2b6d,color:#ffffff;
+
+    class NOW_TITLE nowTitle;
+    class NOW1,NOW2,NOW3,NOW4 nowNode;
+
+    class NEXT_TITLE nextTitle;
+    class NEXT1,NEXT2,NEXT3,NEXT4,NEXT5,NEXT6 nextNode;
+
+    class FUTURE_TITLE futureTitle;
+    class FUTURE1,FUTURE2,FUTURE3 futureNode;
+
 
 # 22. What Makes TracVitect Different?
 
@@ -1230,10 +1302,10 @@ Built with a focus on:
 
 | Resource | Link |
 |---|---|
-| Source Code | `YOUR_GITHUB_REPOSITORY_URL` |
-| Demo Video | `YOUR_DEMO_URL` |
-| Live Application | `YOUR_LIVE_DEMO_URL` |
-| Project Presentation | `YOUR_PPT_URL` |
+| Source Code | [view repo link](https://github.com/Nisha-Mallick/TracVitect-AI)|
+| Demo Video | [view demo video](https://drive.google.com/file/d/1bwSy3yLk_TSq5XzD_-s_cJMRZzw2WRR7/view?usp=sharing) |
+| Live Application | `NA` |
+| Project Presentation | [View PPT](https://docs.google.com/presentation/d/1x3d-R0y3KCYN5KfVOMJI8f3dX5etSGY8xoT_uGReeng/edit?usp=sharing) |
 
 ---
 
