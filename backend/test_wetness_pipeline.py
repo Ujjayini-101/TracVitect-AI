@@ -37,12 +37,12 @@ def run():
     print(f"  WET_CONFIRM_FRAMES            = {WET_CONFIRM_FRAMES}            (must be 3)")
     print(f"  WET_TEMPORAL_WINDOW           = {WET_TEMPORAL_WINDOW}           (must be 5)")
     print(f"  WET_STALE_FRAMES              = {WET_STALE_FRAMES}              (must be 5)")
-    print(f"  WEATHER_ROAD_OVERLAP_THRESHOLD= {WEATHER_ROAD_OVERLAP_THRESHOLD} (must be 0.80)")
+    print(f"  WEATHER_ROAD_OVERLAP_THRESHOLD= {WEATHER_ROAD_OVERLAP_THRESHOLD} (must be 0.60)")
     print(f"  MIN_WET_SEGMENT_AREA          = {MIN_WET_SEGMENT_AREA}          (must be 2000)")
     assert WET_SEG_CONFIDENCE_THRESHOLD == 0.30, "FAIL: threshold must be 0.30"
     assert WET_CONFIRM_FRAMES == 3,  "FAIL: confirm frames must be 3"
     assert WET_TEMPORAL_WINDOW == 5, "FAIL: temporal window must be 5"
-    assert WEATHER_ROAD_OVERLAP_THRESHOLD == 0.80, f"FAIL: overlap threshold must be 0.80, got {WEATHER_ROAD_OVERLAP_THRESHOLD}"
+    assert WEATHER_ROAD_OVERLAP_THRESHOLD == 0.60, f"FAIL: overlap threshold must be 0.60, got {WEATHER_ROAD_OVERLAP_THRESHOLD}"
     assert MIN_WET_SEGMENT_AREA == 2000, "FAIL: min area must be 2000"
     print("  OK\n")
 

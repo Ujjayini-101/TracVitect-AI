@@ -4,6 +4,9 @@ import json
 import time
 import requests
 import subprocess
+import logging
+logging.basicConfig(level=logging.DEBUG, format='%(levelname)s: %(message)s')
+
 from routes.analysis import run_analysis_pipeline
 
 from dotenv import load_dotenv
@@ -42,7 +45,7 @@ def verify_cloudinary_url(url):
 
 def main():
     print("--- Starting Verification ---")
-    video_path = "uploads/Road_demo.mp4"
+    video_path = "uploads/wet_track.mp4"
     if not os.path.exists(video_path):
         print(f"Error: {video_path} not found")
         return

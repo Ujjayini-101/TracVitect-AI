@@ -28,7 +28,7 @@ def main():
     load_dotenv()
     test_groq()
     
-    video_path = "uploads/Road_demo.mp4"
+    video_path = "uploads/wet_track.mp4"
     if not os.path.exists(video_path):
         print(f"Video not found: {video_path}")
         return

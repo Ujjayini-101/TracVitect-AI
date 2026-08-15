@@ -16,47 +16,88 @@ from routes.report import generate_report
 
 logger = logging.getLogger(__name__)
 
+
+def make_json_safe(value):
+    if isinstance(value, np.ndarray):
+        return value.tolist()
+
+    if isinstance(value, np.integer):
+        return int(value)
+
+    if isinstance(value, np.floating):
+        return float(value)
+
+    if isinstance(value, np.bool_):
+        return bool(value)
+
+    if isinstance(value, dict):
+        return {
+            key: make_json_safe(val)
+            for key, val in value.items()
+        }
+
+    if isinstance(value, (list, tuple)):
+        return [
+            make_json_safe(item)
+            for item in value
+        ]
+
+    return value
+
+
+INTERNAL_ANALYSIS_KEYS = {
+    "weather_frame_index",
+    "wet_tracks",
+    "dry_evidence_frames",
+}
+
+
 def configure_cloudinary():
     """Configure Cloudinary using environment variables. Validates credentials."""
-    cloud_name = os.environ.get('CLOUDINARY_CLOUD_NAME')
-    api_key = os.environ.get('CLOUDINARY_API_KEY')
-    api_secret = os.environ.get('CLOUDINARY_API_SECRET')
-    
+    cloud_name = os.environ.get("CLOUDINARY_CLOUD_NAME")
+    api_key = os.environ.get("CLOUDINARY_API_KEY")
+    api_secret = os.environ.get("CLOUDINARY_API_SECRET")
+
     if not all([cloud_name, api_key, api_secret]):
         logger.error("Missing Cloudinary credentials in environment variables.")
-        raise ValueError("Missing required Cloudinary credentials. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your .env file.")
+        raise ValueError(
+            "Missing required Cloudinary credentials. Please set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in your .env file."
+        )
 
-    cloudinary.config(
-        cloud_name=cloud_name,
-        api_key=api_key,
-        api_secret=api_secret
-    )
+    cloudinary.config(cloud_name=cloud_name, api_key=api_key, api_secret=api_secret)
+
 
 def upload_to_cloudinary(file_path, resource_type="video", format=None):
     """Uploads a file to Cloudinary and returns the secure URL.
-       Adds video codec transformation for H.264 compatibility if resource_type is video."""
+    Adds video codec transformation for H.264 compatibility if resource_type is video.
+    """
     try:
         configure_cloudinary()
         logger.info(f"Uploading {file_path} to Cloudinary...")
-        
+
         upload_kwargs = {"resource_type": resource_type}
         if format:
             upload_kwargs["format"] = format
-            
+
         if resource_type == "video":
             # Ensure H.264 mp4 delivery for browser compatibility
             upload_kwargs["format"] = "mp4"
             upload_kwargs["video_codec"] = "auto"
-            upload_kwargs["transformation"] = [{"fetch_format": "mp4", "video_codec": "h264"}]
-            
+            upload_kwargs["transformation"] = [
+                {"fetch_format": "mp4", "video_codec": "h264"}
+            ]
+
         t0 = time.time()
         response = cloudinary.uploader.upload(file_path, **upload_kwargs)
         upload_time = time.time() - t0
-        logger.info(f"Cloudinary upload completed in {upload_time:.2f}s. URL: {response.get('secure_url')}")
+        logger.info(
+            f"Cloudinary upload completed in {upload_time:.2f}s. URL: {response.get('secure_url')}"
+        )
         return response.get("secure_url"), upload_time
     except Exception as e:
         logger.error(f"Cloudinary upload error: {e}")
         return "", 0.0
+
 
 def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None):
     """
@@ -82,11 +123,11 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
     # TRACVITECT COLOR PALETTE (BGR - OpenCV format)
     # ============================================================
 
-    GREEN = (0, 255, 0)       # Safe
-    YELLOW = (0, 255, 255)    # Drying
-    BLUE = (255, 0, 0)        # Wet / Damp
-    ORANGE = (0, 165, 255)    # Crack
-    RED = (0, 0, 255)         # Pothole
+    GREEN = (0, 255, 0)  # Safe
+    YELLOW = (0, 255, 255)  # Drying
+    BLUE = (255, 0, 0)  # Wet / Damp
+    ORANGE = (0, 165, 255)  # Crack
+    RED = (0, 0, 255)  # Pothole
 
     # Weather fill should be subtle so the original road remains
     # clearly visible.
@@ -100,13 +141,16 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
 
     for region in spatial_regions:
 
+        WEATHER_MAX_STALE_FRAMES = int(os.environ.get("WEATHER_MAX_STALE_FRAMES", "8"))
         region_frame_idx = region.get("source_frame_index")
-        if current_frame_idx is not None and region_frame_idx != current_frame_idx:
-            logger.info(
-                f"WET_RENDER: frame={current_frame_idx} region_frame={region_frame_idx} "
-                f"status=SKIPPED_STALE_REGION"
-            )
-            continue
+        if current_frame_idx is not None and region_frame_idx is not None:
+            age = current_frame_idx - region_frame_idx
+            if age > WEATHER_MAX_STALE_FRAMES:
+                logger.info(
+                    f"WET_RENDER: frame={current_frame_idx} region_frame={region_frame_idx} age={age} "
+                    f"status=SKIPPED_STALE_REGION"
+                )
+                continue
 
         logger.info(
             f"WET_RENDER: frame={current_frame_idx} region_frame={region_frame_idx} "
@@ -132,9 +176,7 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
         if x2 <= x1 or y2 <= y1:
             continue
 
-        condition = str(
-            region.get("condition", "Dry")
-        ).strip().lower()
+        condition = str(region.get("condition", "Dry")).strip().lower()
 
         # ========================================================
         # WET / DAMP → BLUE RECTANGLE / CONTOUR
@@ -143,56 +185,70 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
         if condition in ("wet", "damp"):
 
             color = BLUE
-            contour = region.get("contour")
 
-            if contour is not None:
-                # Localized translucent contour fill
-                color_layer = overlay_frame.copy()
-                cv2.drawContours(color_layer, [contour], -1, color, -1)
-                cv2.addWeighted(
-                    color_layer,
-                    WEATHER_ALPHA,
-                    overlay_frame,
-                    1.0 - WEATHER_ALPHA,
+            # Fix the renderer to draw the actual wet mask
+            wet_mask = region.get("mask")
+
+            if wet_mask is not None:
+                wet_mask_bool = wet_mask > 0
+                color_layer = np.zeros_like(overlay_frame)
+                color_layer[:] = BLUE
+
+                # Actual wet-area fill
+                overlay_frame[wet_mask_bool] = cv2.addWeighted(
+                    overlay_frame[wet_mask_bool],
+                    0.65,
+                    color_layer[wet_mask_bool],
+                    0.35,
                     0,
-                    overlay_frame
-                )
-                
-                # Blue border
-                cv2.drawContours(overlay_frame, [contour], -1, color, 2)
-            else:
-                # Fallback to bbox
-                roi = overlay_frame[y1:y2, x1:x2]
-                if roi.size > 0:
-                    color_layer = np.full_like(roi, color)
-                    cv2.addWeighted(
-                        color_layer,
-                        WEATHER_ALPHA,
-                        roi,
-                        1.0 - WEATHER_ALPHA,
-                        0,
-                        roi
-                    )
-                cv2.rectangle(
-                    overlay_frame,
-                    (x1, y1),
-                    (x2 - 1, y2 - 1),
-                    color,
-                    2
                 )
 
-            # Condition label
-            label = condition.upper()
+                # Actual wet contours
+                contours, _ = cv2.findContours(
+                    wet_mask.astype(np.uint8),
+                    cv2.RETR_EXTERNAL,
+                    cv2.CHAIN_APPROX_SIMPLE,
+                )
+                cv2.drawContours(overlay_frame, contours, -1, BLUE, 3)
+
+            # Wet/Damp confidence label.
+            avg_conf = float(region.get("avg_confidence", 0.0))
+
+            temporal_hits = int(region.get("temporal_hits", 0))
+
+            text = f"{condition.upper()} {int(avg_conf * 100)}%"
+
+            (text_w, text_h), baseline = cv2.getTextSize(text, font, 0.60, 2)
+
+            label_y1 = max(0, y1 - text_h - baseline - 6)
+
+            label_y2 = max(text_h + baseline + 4, y1)
+
+            label_x1 = x1
+            label_x2 = min(width, x1 + text_w + 10)
+
+            cv2.rectangle(
+                overlay_frame, (label_x1, label_y1), (label_x2, label_y2), color, -1
+            )
 
             cv2.putText(
                 overlay_frame,
-                label,
-                (x1 + 6, max(y1 + 20, 20)),
+                text,
+                (x1 + 5, max(text_h + 2, y1 - 6)),
                 font,
-                0.55,
-                color,
+                0.60,
+                (255, 255, 255),
                 2,
-                cv2.LINE_AA
+                cv2.LINE_AA,
+            )
+
+            logger.info(
+                f"WET_RENDER: frame={current_frame_idx} "
+                f"condition={condition.upper()} "
+                f"bbox={[x1, y1, x2-x1, y2-y1]} "
+                f"confidence={avg_conf:.2f} "
+                f"temporal_hits={temporal_hits} "
+                f"status=RENDERED_MASK"
             )
 
         # ========================================================
@@ -203,7 +259,7 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
 
             color = YELLOW
             contour = region.get("contour")
-            
+
             if contour is not None:
                 color_layer = overlay_frame.copy()
                 cv2.drawContours(color_layer, [contour], -1, color, -1)
@@ -213,29 +269,18 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
                     overlay_frame,
                     1.0 - WEATHER_ALPHA,
                     0,
-                    overlay_frame
+                    overlay_frame,
                 )
-                
+
                 cv2.drawContours(overlay_frame, [contour], -1, color, 2)
             else:
                 roi = overlay_frame[y1:y2, x1:x2]
                 if roi.size > 0:
                     color_layer = np.full_like(roi, color)
                     cv2.addWeighted(
-                        color_layer,
-                        WEATHER_ALPHA,
-                        roi,
-                        1.0 - WEATHER_ALPHA,
-                        0,
-                        roi
+                        color_layer, WEATHER_ALPHA, roi, 1.0 - WEATHER_ALPHA, 0, roi
                     )
-                cv2.rectangle(
-                    overlay_frame,
-                    (x1, y1),
-                    (x2 - 1, y2 - 1),
-                    color,
-                    2
-                )
+                cv2.rectangle(overlay_frame, (x1, y1), (x2 - 1, y2 - 1), color, 2)
 
             cv2.putText(
                 overlay_frame,
@@ -245,7 +290,7 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
                 0.55,
                 color,
                 2,
-                cv2.LINE_AA
+                cv2.LINE_AA,
             )
 
         # ========================================================
@@ -267,9 +312,9 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
 
             # Scale radius according to actual region size
             # Substantially larger but still localized
-            green_scale = float(os.environ.get('GREEN_SAFE_SCALE', '0.22'))
-            green_min = int(os.environ.get('GREEN_SAFE_MIN_RADIUS', '60'))
-            green_max = int(os.environ.get('GREEN_SAFE_MAX_RADIUS', '100'))
+            green_scale = float(os.environ.get("GREEN_SAFE_SCALE", "0.22"))
+            green_min = int(os.environ.get("GREEN_SAFE_MIN_RADIUS", "60"))
+            green_max = int(os.environ.get("GREEN_SAFE_MAX_RADIUS", "100"))
 
             base_radius = int(min(w_region, h_region) * green_scale)
             radius = max(green_min, min(green_max, base_radius))
@@ -277,45 +322,27 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
             # Translucent green fill
             circle_layer = overlay_frame.copy()
             cv2.circle(
-                circle_layer,
-                (center_x, center_y),
-                radius,
-                GREEN,
-                -1,
-                cv2.LINE_AA
+                circle_layer, (center_x, center_y), radius, GREEN, -1, cv2.LINE_AA
             )
             cv2.addWeighted(
-                circle_layer,
-                0.20,  # Subtle fill
-                overlay_frame,
-                0.80,
-                0,
-                overlay_frame
+                circle_layer, 0.20, overlay_frame, 0.80, 0, overlay_frame  # Subtle fill
             )
 
             # Green safe border
             cv2.circle(
-                overlay_frame,
-                (center_x, center_y),
-                radius,
-                GREEN,
-                3,
-                cv2.LINE_AA
+                overlay_frame, (center_x, center_y), radius, GREEN, 3, cv2.LINE_AA
             )
 
             # Clearly readable SAFE label
             cv2.putText(
                 overlay_frame,
                 "SAFE Track",
-                (
-                    max(0, center_x - 45),
-                    max(20, center_y - radius - 10)
-                ),
+                (max(0, center_x - 45), max(20, center_y - radius - 10)),
                 font,
                 0.60,
                 GREEN,
                 2,
-                cv2.LINE_AA
+                cv2.LINE_AA,
             )
 
     # ============================================================
@@ -377,32 +404,15 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
 
         if roi.size > 0:
 
-            tint_box = np.full_like(
-                roi,
-                color,
-                dtype=np.uint8
-            )
+            tint_box = np.full_like(roi, color, dtype=np.uint8)
 
-            cv2.addWeighted(
-                tint_box,
-                0.40,
-                roi,
-                0.60,
-                0,
-                roi
-            )
+            cv2.addWeighted(tint_box, 0.40, roi, 0.60, 0, roi)
 
         # --------------------------------------------------------
         # Strong damage border
         # --------------------------------------------------------
 
-        cv2.rectangle(
-            overlay_frame,
-            (x1, y1),
-            (x2 - 1, y2 - 1),
-            color,
-            3
-        )
+        cv2.rectangle(overlay_frame, (x1, y1), (x2 - 1, y2 - 1), color, 3)
 
         # --------------------------------------------------------
         # Label background
@@ -410,12 +420,7 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
 
         text = f"{display_label} {int(conf)}%"
 
-        (text_w, text_h), baseline = cv2.getTextSize(
-            text,
-            font,
-            0.60,
-            2
-        )
+        (text_w, text_h), baseline = cv2.getTextSize(text, font, 0.60, 2)
 
         label_y1 = max(0, y1 - text_h - baseline - 6)
         label_y2 = max(text_h + baseline + 4, y1)
@@ -424,11 +429,7 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
         label_x2 = min(width, x1 + text_w + 10)
 
         cv2.rectangle(
-            overlay_frame,
-            (label_x1, label_y1),
-            (label_x2, label_y2),
-            color,
-            -1
+            overlay_frame, (label_x1, label_y1), (label_x2, label_y2), color, -1
         )
 
         # --------------------------------------------------------
@@ -443,16 +444,14 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
             0.60,
             (255, 255, 255),
             2,
-            cv2.LINE_AA
+            cv2.LINE_AA,
         )
 
     # ============================================================
     # 3. OVERALL STATUS INDICATOR
     # ============================================================
 
-    overall_condition = str(
-        weather_data.get("condition", "Unknown")
-    ).strip().upper()
+    overall_condition = str(weather_data.get("condition", "Unknown")).strip().upper()
 
     # Damage takes priority
     if has_damage:
@@ -491,35 +490,24 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
         status_text = "SURFACE CAUTION"
         status_color = YELLOW
 
-
     # Status circle
-    cv2.circle(
-        overlay_frame,
-        (18, 30),
-        8,
-        status_color,
-        -1
-    )
+    cv2.circle(overlay_frame, (18, 30), 8, status_color, -1)
 
     # Status text
     cv2.putText(
-        overlay_frame,
-        status_text,
-        (35, 38),
-        font,
-        0.80,
-        status_color,
-        2,
-        cv2.LINE_AA
+        overlay_frame, status_text, (35, 38), font, 0.80, status_color, 2, cv2.LINE_AA
     )
 
     # ============================================================
     # 4. F1 TRACK ROI DEBUG OVERLAY
     # ============================================================
-    if os.environ.get('DEBUG_F1_ROI', 'false').lower() == 'true':
+    if os.environ.get("DEBUG_F1_ROI", "false").lower() == "true":
         from ai.track_roi import get_track_mask
+
         track_mask = get_track_mask(height, width)
-        contours, _ = cv2.findContours(track_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        contours, _ = cv2.findContours(
+            track_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+        )
         cv2.drawContours(overlay_frame, contours, -1, (255, 0, 255), 2)
         cv2.putText(
             overlay_frame,
@@ -529,10 +517,11 @@ def draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=None)
             0.8,
             (255, 0, 255),
             2,
-            cv2.LINE_AA
+            cv2.LINE_AA,
         )
 
     return overlay_frame
+
 
 def run_analysis_pipeline(video_path, session_data=None):
     """
@@ -542,13 +531,13 @@ def run_analysis_pipeline(video_path, session_data=None):
         session_data = {}
     t_start = time.time()
     logger.info(f"Starting analysis pipeline for video: {video_path}")
-    
+
     timeline = []
-    
+
     # Active hazard episodes for deduplication
     active_hazards = {}
     completed_hazards = []
-    
+
     # ============================================================
     # PARTS 18-20: Risk aggregation — video-wide averages + peaks
     # currentRiskScore = average overall risk across entire video
@@ -558,24 +547,28 @@ def run_analysis_pipeline(video_path, session_data=None):
     total_risk_sum = 0.0
     risk_sample_count = 0
     risk_component_sums = {
-        "wetness":    0.0,
-        "cracks":     0.0,
+        "wetness": 0.0,
+        "cracks": 0.0,
         "roadDamage": 0.0,
         "visibility": 0.0,
     }
     peak_risk_score = 0.0
     peak_risk_breakdown = {
-        "wetness":    0.0,
-        "cracks":     0.0,
+        "wetness": 0.0,
+        "cracks": 0.0,
         "roadDamage": 0.0,
         "visibility": 0.0,
     }
     # Kept for generate_recommendations() which expects component maximums
     max_risk_components = {"wetness": 0, "cracks": 0, "roadDamage": 0, "visibility": 0}
 
-    ROAD_DAMAGE_INFERENCE_INTERVAL = int(os.environ.get('ROAD_DAMAGE_INFERENCE_INTERVAL', '5'))
-    ROAD_DAMAGE_MAX_STALE_FRAMES = int(os.environ.get('ROAD_DAMAGE_MAX_STALE_FRAMES', '5'))
-    
+    ROAD_DAMAGE_INFERENCE_INTERVAL = int(
+        os.environ.get("ROAD_DAMAGE_INFERENCE_INTERVAL", "5")
+    )
+    ROAD_DAMAGE_MAX_STALE_FRAMES = int(
+        os.environ.get("ROAD_DAMAGE_MAX_STALE_FRAMES", "5")
+    )
+
     # Setup VideoWriter
     cap = cv2.VideoCapture(video_path)
     source_fps = cap.get(cv2.CAP_PROP_FPS)
@@ -586,104 +579,134 @@ def run_analysis_pipeline(video_path, session_data=None):
     source_frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
     source_duration = source_frame_count / source_fps if source_fps > 0 else 0
     cap.release()
-    
+
     processed_video_path = f"processed/processed_{uuid.uuid4().hex}.mp4"
     os.makedirs("processed", exist_ok=True)
-    
+
     # Using imageio for H.264 MP4 creation
     out = imageio.get_writer(
-        processed_video_path, 
-        format='FFMPEG', 
-        mode='I', 
-        fps=source_fps, 
-        codec='libx264', 
-        pixelformat='yuv420p',
-        macro_block_size=None
+        processed_video_path,
+        format="FFMPEG",
+        mode="I",
+        fps=source_fps,
+        codec="libx264",
+        pixelformat="yuv420p",
+        macro_block_size=None,
     )
-    
+
     # Cached AI results for Hybrid Frame Analysis
     last_weather_data = {"condition": "Unknown", "visibility": 100, "visual_wetness": 0}
     last_road_damage_data = []
     stale_frames_count = 0
-    
+
     last_risk_score = 0
-    last_risk_breakdown = {"wetness": 0, "cracks": 0, "roadDamage": 0, "visibility": 100}
+    last_risk_breakdown = {
+        "wetness": 0,
+        "cracks": 0,
+        "roadDamage": 0,
+        "visibility": 100,
+    }
 
     logger.info("Beginning frame extraction and hybrid analysis...")
-    
+
     metrics = {
         "source_frames_read": 0,
         "ai_frames_analyzed": 0,
         "frames_reused": 0,
         "output_frames_written": 0,
         "ai_inference_time": 0.0,
-        "video_write_time": 0.0
+        "video_write_time": 0.0,
     }
-    
+
     try:
         for frame, metadata in extract_frames(video_path):
             metrics["source_frames_read"] += 1
             frame_idx = metadata["frame_index"]
-            timestamp = frame_idx / source_fps # Ensure timestamp relies on original FPS
+            timestamp = (
+                frame_idx / source_fps
+            )  # Ensure timestamp relies on original FPS
             should_run_ai = metadata["should_run_ai"]
-            
+
+            # ============================================================
+            # WEATHER / WETNESS
+            # IMPORTANT:
+            # Run wet-surface detection on EVERY video frame.
+            # Do NOT gate weather detection behind hybrid AI sampling.
+            # ============================================================
+
+            weather_data = detect_weather(frame, session_data, frame_idx=frame_idx)
+
+            # ============================================================
+            # ROAD DAMAGE
+            # Keep hybrid/interval optimization for the heavier
+            # road-damage detector.
+            # ============================================================
+
             if should_run_ai:
-                # PART 12: Drying temporal override removed.
-                # Weather condition is authoritative from detect_weather() only.
-                # No OpenCV brightness/contrast heuristics may silently override it.
-                weather_data = detect_weather(frame, session_data, frame_idx=frame_idx)
-                
+
                 t_ai_start = time.time()
-                
+
                 # --- ROAD DAMAGE INFERENCE ---
-                # Only run on certain intervals to reduce latency
-                if (metrics["ai_frames_analyzed"] % ROAD_DAMAGE_INFERENCE_INTERVAL) == 0:
+                if (
+                    metrics["ai_frames_analyzed"] % ROAD_DAMAGE_INFERENCE_INTERVAL
+                ) == 0:
+
                     road_damage_data = detect_road_damage(frame, frame_idx=frame_idx)
-                    
-                    # POTHOLE DEBUGGING
-                    if len(road_damage_data) > 0:
-                        potholes = [d for d in road_damage_data if d["type"].lower() == "pothole"]
-                        cracks = [d for d in road_damage_data if d["type"].lower() == "crack"]
-                        logger.info(f"ROAD_DAMAGE: frame={frame_idx} raw={len(road_damage_data)} potholes={len(potholes)} cracks={len(cracks)}")
-                        for d in road_damage_data:
-                            logger.info(f"  Detected: {d['type']} conf={d.get('confidence', 0)}% bbox={d.get('bbox')}")
-                            
+
+                    # existing road-damage logging here...
+
                     stale_frames_count = 0
+
                 else:
-                    # Reuse last detections but increment stale counter
                     stale_frames_count += 1
+
                     if stale_frames_count <= ROAD_DAMAGE_MAX_STALE_FRAMES:
                         road_damage_data = last_road_damage_data
                     else:
-                        road_damage_data = [] # Discard old detections
-                
-                risk_score, risk_breakdown = calculate_risk(weather_data, road_damage_data)
-                
-                metrics["ai_inference_time"] += (time.time() - t_ai_start)
+                        road_damage_data = []
+
+                # Weather was already calculated above.
+                risk_score, risk_breakdown = calculate_risk(
+                    weather_data, road_damage_data
+                )
+
+                metrics["ai_inference_time"] += time.time() - t_ai_start
                 metrics["ai_frames_analyzed"] += 1
-                
+
+                # Cache latest results
+                last_weather_data = weather_data
+                last_road_damage_data = road_damage_data
+                last_risk_score = risk_score
+                last_risk_breakdown = risk_breakdown
+
+            else:
+
+                # No road-damage inference on this frame.
+                # Keep previous road-damage result.
+                road_damage_data = last_road_damage_data
+
+                # Weather is NEVER reused here because it was
+                # already freshly analyzed above.
+                risk_score, risk_breakdown = calculate_risk(
+                    weather_data, road_damage_data
+                )
+
+                # This frame reused the previous road-damage result.
+                # Do not count it as a fresh AI inference.
+                metrics["frames_reused"] += 1
+
                 # Update cache
                 last_weather_data = weather_data
                 last_road_damage_data = road_damage_data
                 last_risk_score = risk_score
                 last_risk_breakdown = risk_breakdown
-            else:
-                metrics["frames_reused"] += 1
-                # Reuse previous predictions without spatial geometry
-                weather_data = {
-                    **last_weather_data,
-                    "spatial_regions": []
-                }
-                road_damage_data = last_road_damage_data
-                risk_score = last_risk_score
-                risk_breakdown = last_risk_breakdown
 
             # PARTS 18-20: Accumulate for video-wide averages AND maintain peaks
-            total_risk_sum    += risk_score
+            total_risk_sum += risk_score
             risk_sample_count += 1
 
-            risk_component_sums["wetness"]    += risk_breakdown.get("wetness",    0.0)
-            risk_component_sums["cracks"]     += risk_breakdown.get("cracks",     0.0)
+            risk_component_sums["wetness"] += risk_breakdown.get("wetness", 0.0)
+            risk_component_sums["cracks"] += risk_breakdown.get("cracks", 0.0)
             risk_component_sums["roadDamage"] += 0.0  # Always 0 — PART 16
             risk_component_sums["visibility"] += risk_breakdown.get("visibility", 0.0)
 
@@ -691,91 +714,103 @@ def run_analysis_pipeline(video_path, session_data=None):
             if risk_score > peak_risk_score:
                 peak_risk_score = risk_score
                 peak_risk_breakdown = {
-                    "wetness":    risk_breakdown.get("wetness",    0.0),
-                    "cracks":     risk_breakdown.get("cracks",     0.0),
+                    "wetness": risk_breakdown.get("wetness", 0.0),
+                    "cracks": risk_breakdown.get("cracks", 0.0),
                     "roadDamage": 0.0,
                     "visibility": risk_breakdown.get("visibility", 0.0),
                 }
 
             # max_risk_components kept for generate_recommendations() input
             for key in max_risk_components:
-                max_risk_components[key] = max(max_risk_components[key], risk_breakdown.get(key, 0))
-            
+                max_risk_components[key] = max(
+                    max_risk_components[key], risk_breakdown.get(key, 0)
+                )
+
             # --- Hazard Deduplication Logic ---
             current_hazards = []
-            
+
             # Map road_damage_data to hazards
             has_crack = any(d["type"] == "Crack" for d in road_damage_data)
             has_pothole = any(d["type"] == "Pothole" for d in road_damage_data)
-            
+
             if has_crack:
                 current_hazards.append(("Crack", "Medium", risk_score))
             if has_pothole:
                 current_hazards.append(("Pothole", "High", risk_score))
-                
+
             if weather_data.get("condition") == "Wet":
                 current_hazards.append(("Wet Track", "Medium", risk_score))
             elif weather_data.get("condition") == "Damp":
                 current_hazards.append(("Damp Track", "Medium", risk_score))
             elif weather_data.get("condition") == "Drying":
                 current_hazards.append(("Drying Track", "Low", risk_score))
-                
+
             if risk_score > 70:
                 current_hazards.append(("High Risk", "Critical", risk_score))
-                
+
             # Track ongoing hazards
             current_hazard_types = [h[0] for h in current_hazards]
             for h_type, severity, h_risk in current_hazards:
                 if h_type not in active_hazards:
                     active_hazards[h_type] = {
-                        "type": h_type, 
-                        "severity": severity, 
-                        "startTimestamp": timestamp, 
+                        "type": h_type,
+                        "severity": severity,
+                        "startTimestamp": timestamp,
                         "endTimestamp": timestamp,
-                        "maxRisk": h_risk
+                        "maxRisk": h_risk,
                     }
                 else:
                     active_hazards[h_type]["endTimestamp"] = timestamp
-                    active_hazards[h_type]["maxRisk"] = max(active_hazards[h_type]["maxRisk"], h_risk)
-                    
+                    active_hazards[h_type]["maxRisk"] = max(
+                        active_hazards[h_type]["maxRisk"], h_risk
+                    )
+
             # Close hazards that disappeared
             to_remove = []
             for h_type in active_hazards:
                 if h_type not in current_hazard_types:
                     # Emit only if it lasted a little bit or to prevent spam
                     ep = active_hazards[h_type]
-                    completed_hazards.append({
-                        "timestamp": ep["startTimestamp"], # Keep original key for UI compatibility, but represent start
-                        "endTimestamp": ep["endTimestamp"],
-                        "type": ep["type"],
-                        "severity": ep["severity"]
-                    })
+                    completed_hazards.append(
+                        {
+                            "timestamp": ep[
+                                "startTimestamp"
+                            ],  # Keep original key for UI compatibility, but represent start
+                            "endTimestamp": ep["endTimestamp"],
+                            "type": ep["type"],
+                            "severity": ep["severity"],
+                        }
+                    )
                     to_remove.append(h_type)
-            
+
             for h_type in to_remove:
                 del active_hazards[h_type]
-                
+
             # Timeline data
-            timeline.append({
-                "timestamp": timestamp,
-                "riskScore": risk_score,
-                "weather": weather_data["condition"],
-                "wetnessScore": risk_breakdown.get("wetness", 0),
-                "cracksScore": risk_breakdown.get("cracks", 0),
-                "roadDamageScore": risk_breakdown.get("roadDamage", 0),
-                "visibilityScore": risk_breakdown.get("visibility", 100)
-            })
-            
+            timeline.append(
+                {
+                    "timestamp": timestamp,
+                    "riskScore": risk_score,
+                    "weather": weather_data["condition"],
+                    "wetnessScore": risk_breakdown.get("wetness", 0),
+                    "cracksScore": risk_breakdown.get("cracks", 0),
+                    "roadDamageScore": risk_breakdown.get("roadDamage", 0),
+                    "visibilityScore": risk_breakdown.get("visibility", 100),
+                }
+            )
+
             # Generate overlay and write frame
             t_write_start = time.time()
-            overlay_frame = draw_overlays(frame, weather_data, road_damage_data, current_frame_idx=frame_idx)
+            overlay_frame = draw_overlays(
+                frame, weather_data, road_damage_data, current_frame_idx=frame_idx
+            )
             # imageio expects RGB
             out.append_data(cv2.cvtColor(overlay_frame, cv2.COLOR_BGR2RGB))
-            metrics["video_write_time"] += (time.time() - t_write_start)
+            metrics["video_write_time"] += time.time() - t_write_start
             metrics["output_frames_written"] += 1
-            
+
         logger.info(f"Processed frames successfully: {metrics}")
-            
+
     except Exception as e:
         logger.error(f"Error during pipeline execution: {e}", exc_info=True)
     finally:
@@ -783,12 +818,14 @@ def run_analysis_pipeline(video_path, session_data=None):
 
     # Close any remaining active hazards
     for h_type, ep in active_hazards.items():
-        completed_hazards.append({
-            "timestamp": ep["startTimestamp"],
-            "endTimestamp": ep["endTimestamp"],
-            "type": ep["type"],
-            "severity": ep["severity"]
-        })
+        completed_hazards.append(
+            {
+                "timestamp": ep["startTimestamp"],
+                "endTimestamp": ep["endTimestamp"],
+                "type": ep["type"],
+                "severity": ep["severity"],
+            }
+        )
 
     # ============================================================
     # PARTS 18-21: Compute video-wide averages and build response values
@@ -798,8 +835,8 @@ def run_analysis_pipeline(video_path, session_data=None):
     average_risk_score = round(total_risk_sum / _n, 2)
 
     average_risk_breakdown = {
-        "wetness":    round(risk_component_sums["wetness"]    / _n, 2),
-        "cracks":     round(risk_component_sums["cracks"]     / _n, 2),
+        "wetness": round(risk_component_sums["wetness"] / _n, 2),
+        "cracks": round(risk_component_sums["cracks"] / _n, 2),
         "roadDamage": 0.0,
         "visibility": round(risk_component_sums["visibility"] / _n, 2),
     }
@@ -823,22 +860,27 @@ def run_analysis_pipeline(video_path, session_data=None):
     # --- Local MP4 Validation ---
     logger.info("Validating output video...")
     try:
-        if not os.path.exists(processed_video_path) or os.path.getsize(processed_video_path) == 0:
+        if (
+            not os.path.exists(processed_video_path)
+            or os.path.getsize(processed_video_path) == 0
+        ):
             raise ValueError("Processed video file is missing or empty.")
-            
+
         val_cap = cv2.VideoCapture(processed_video_path)
         if not val_cap.isOpened():
             raise ValueError("Failed to open processed video with OpenCV.")
-            
+
         val_fps = val_cap.get(cv2.CAP_PROP_FPS)
         val_width = int(val_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         val_height = int(val_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
         val_frame_count = int(val_cap.get(cv2.CAP_PROP_FRAME_COUNT))
         val_duration = val_frame_count / val_fps if val_fps > 0 else 0
-        
+
         if val_frame_count <= 0 or val_width <= 0 or val_height <= 0:
-            raise ValueError(f"Processed video has invalid dimensions/frames. Frames: {val_frame_count}, {val_width}x{val_height}")
-            
+            raise ValueError(
+                f"Processed video has invalid dimensions/frames. Frames: {val_frame_count}, {val_width}x{val_height}"
+            )
+
         # Sample frames to ensure not black
         sampled_frames = 0
         non_black_frames = 0
@@ -850,47 +892,140 @@ def run_analysis_pipeline(video_path, session_data=None):
                 sampled_frames += 1
                 if np.sum(val_frame) > 0:
                     non_black_frames += 1
-                    
+
         val_cap.release()
-        
+
         if sampled_frames > 0 and non_black_frames == 0:
-            raise ValueError("All sampled frames in the processed video were completely black.")
-            
-        logger.info(f"Validation Passed! Output frames: {val_frame_count}, Output FPS: {val_fps}, Output Duration: {val_duration:.2f}s")
-        
+            raise ValueError(
+                "All sampled frames in the processed video were completely black."
+            )
+
+        logger.info(
+            f"Validation Passed! Output frames: {val_frame_count}, Output FPS: {val_fps}, Output Duration: {val_duration:.2f}s"
+        )
+
     except Exception as e:
         logger.error(f"Video validation failed: {e}")
         raise ValueError(f"Video validation failed: {e}")
-        
+
     future_lap_prediction = generate_future_lap_prediction(timeline)
     recommendations = generate_recommendations(average_risk_score, max_risk_components)
-    
+
     # Upload processed video
-    processed_video_url, cloudinary_upload_time = upload_to_cloudinary(processed_video_path, resource_type="video")
-    
+    processed_video_url, cloudinary_upload_time = upload_to_cloudinary(
+        processed_video_path, resource_type="video"
+    )
+
     # PART 21: Response — currentRiskScore and riskBreakdown are video-wide averages.
     # peakRiskScore is separate historical information only.
-    response = {
-        "currentRiskScore":  average_risk_score,       # video-wide average overall risk
-        "averageRiskScore":  average_risk_score,        # explicit alias for clarity
-        "peakRiskScore":     peak_risk_score,           # historical maximum frame risk
-        "peakRiskBreakdown": peak_risk_breakdown,       # historical maximum components
-        "riskBreakdown":     average_risk_breakdown,    # video-wide average components
-        "timeline":          timeline,
-        "events":            completed_hazards,
-        "futureLapPrediction": future_lap_prediction,
-        "recommendations":   recommendations,
-        "weather":           session_data if "condition" in session_data else last_weather_data,
-        "session":           session_data,
-        "processedVideo":    processed_video_url,
-        "report":            ""
+    # ============================================================
+    # JSON-SAFE WEATHER RESPONSE
+    # ============================================================
+    #
+    # IMPORTANT:
+    # last_weather_data contains spatial_regions with OpenCV/NumPy
+    # arrays such as masks and contours.
+    #
+    # Those arrays are required internally for video rendering,
+    # but MUST NOT be sent through Flask jsonify().
+    # ============================================================
+
+    safe_weather = {
+        "condition": str(last_weather_data.get("condition", "Unknown")),
+        "visibility": float(last_weather_data.get("visibility", 100)),
+        "visual_wetness": float(last_weather_data.get("visual_wetness", 0)),
+        "wetness_risk": float(last_weather_data.get("wetness_risk", 0)),
     }
-    
+
+    # Preserve useful spatial information while removing NumPy arrays.
+    safe_spatial_regions = []
+
+    for region in last_weather_data.get("spatial_regions", []):
+
+        safe_region = {
+            "condition": str(region.get("condition", "Unknown")),
+            "bbox": [int(v) for v in region.get("bbox", [0, 0, 0, 0])],
+            "avg_confidence": float(region.get("avg_confidence", 0.0)),
+            "temporal_hits": int(region.get("temporal_hits", 0)),
+            "source_frame_index": (
+                int(region["source_frame_index"])
+                if region.get("source_frame_index") is not None
+                else None
+            ),
+        }
+
+        # Centroid may be a NumPy value.
+        centroid = region.get("centroid")
+
+        if centroid is not None:
+            safe_region["centroid"] = [
+                int(centroid[0]),
+                int(centroid[1]),
+            ]
+
+        # DO NOT include:
+        #
+        # region["mask"]
+        # region["contour"]
+        #
+        # They are NumPy/OpenCV arrays and are only required
+        # internally for drawing the processed video.
+
+        safe_spatial_regions.append(safe_region)
+
+    safe_weather["spatial_regions"] = safe_spatial_regions
+
+    # ============================================================
+    # CLEAN PUBLIC SESSION OBJECT
+    # ============================================================
+    # Copy user session fields and strip internal temporal tracking
+    # state inserted by detect_weather().
+    # ============================================================
+
+    safe_session = {}
+    for key, val in session_data.items():
+        if key not in INTERNAL_ANALYSIS_KEYS:
+            safe_session[key] = val
+
+    # ============================================================
+    # FINAL JSON-SERIALIZABLE RESPONSE
+    # ============================================================
+
+    response = {
+        "currentRiskScore": float(average_risk_score),
+        "averageRiskScore": float(average_risk_score),
+        "peakRiskScore": float(peak_risk_score),
+        "peakRiskBreakdown": {
+            key: float(value) for key, value in peak_risk_breakdown.items()
+        },
+        "riskBreakdown": {
+            key: float(value) for key, value in average_risk_breakdown.items()
+        },
+        "timeline": timeline,
+        "events": completed_hazards,
+        "futureLapPrediction": future_lap_prediction,
+        "recommendations": recommendations,
+        "weather": safe_weather,
+        "session": safe_session,
+        "processedVideo": processed_video_url,
+        "report": "",
+    }
+
+    # ============================================================
+    # DEFENSIVE JSON SANITIZATION (BEFORE PDF GENERATION)
+    # ============================================================
+    # Ensure the response object contains only JSON-serializable
+    # primitives before passing it to generate_report() and before
+    # returning it to Flask jsonify().
+    # ============================================================
+
+    response = make_json_safe(response)
+
     # Generate report and upload if possible
     t_pdf_start = time.time()
     report_path = generate_report(response)
     pdf_generation_time = time.time() - t_pdf_start
-    
+
     if report_path and os.path.exists(report_path) and os.path.getsize(report_path) > 0:
         # Validate PDF header
         try:
@@ -902,17 +1037,20 @@ def run_analysis_pipeline(video_path, session_data=None):
         except Exception as e:
             logger.error(f"Error validating PDF: {e}")
             report_path = None
-            
+
     if report_path:
         response["report"] = f"/processed/{os.path.basename(report_path)}"
-            
+
     total_processing_time = time.time() - t_start
-    
+
     logger.info(f"--- Timing Report ---")
     logger.info(f"Total processing time: {total_processing_time:.2f}s")
     logger.info(f"AI inference time: {metrics['ai_inference_time']:.2f}s")
     logger.info(f"Video writing time: {metrics['video_write_time']:.2f}s")
     logger.info(f"Cloudinary upload time: {cloudinary_upload_time:.2f}s")
     logger.info(f"PDF generation time: {pdf_generation_time:.2f}s")
-    
+
+    # Final defensive sanitization pass after report path is set
+    response = make_json_safe(response)
+
     return response

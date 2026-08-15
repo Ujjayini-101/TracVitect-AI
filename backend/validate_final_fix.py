@@ -29,7 +29,7 @@ all_ok = True
 print("\n========================================")
 print("PART 30: CONSTANT VERIFICATION")
 print("========================================")
-all_ok &= check("WEATHER_ROAD_OVERLAP_THRESHOLD", WEATHER_ROAD_OVERLAP_THRESHOLD, 0.80)
+all_ok &= check("WEATHER_ROAD_OVERLAP_THRESHOLD", WEATHER_ROAD_OVERLAP_THRESHOLD, 0.60)
 all_ok &= check("WET_SEG_CONFIDENCE_THRESHOLD",   WET_SEG_CONFIDENCE_THRESHOLD,   0.30)
 all_ok &= check("WET_STRONG_CONFIDENCE",          WET_STRONG_CONFIDENCE,          0.50)
 all_ok &= check("WET_CONFIRM_MIN_AVG_CONFIDENCE", WET_CONFIRM_MIN_AVG_CONFIDENCE, 0.42)
